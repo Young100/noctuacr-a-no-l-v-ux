@@ -14,6 +14,7 @@ import {
   OperationType,
   db,
   handleFirestoreError,
+  isFirebaseConfigured,
   testFirestoreConnection,
 } from './firebase';
 import {
@@ -31,7 +32,7 @@ import { WishFormCard } from './components/WishFormCard';
 import { InviteFriendsCard } from './components/InviteFriendsCard';
 import { HolidayTitle } from './components/HolidayTitle';
 
-type SyncState = 'connecting' | 'live' | 'offline' | 'error';
+type SyncState = 'connecting' | 'live' | 'offline' | 'error' | 'unconfigured';
 
 const ALLOWED_THEMES: PaperTheme[] = ['cream', 'kraft', 'crimson', 'pine'];
 
@@ -122,6 +123,11 @@ export default function App() {
   }, [activeWishIndex]);
 
   useEffect(() => {
+    if (!db || !isFirebaseConfigured) {
+      setSyncState('unconfigured');
+      return;
+    }
+
     let active = true;
 
     testFirestoreConnection().then((status) => {
@@ -245,6 +251,13 @@ export default function App() {
     const message = payload.message.trim().slice(0, WISH_LIMITS.MESSAGE_MAX);
     if (!author || !message) return false;
 
+    if (!db || !isFirebaseConfigured) {
+      showToast(
+        'Base de données non configurée sur cet hébergement. Ajoutez vos variables VITE_FIREBASE_*.',
+      );
+      return false;
+    }
+
     setIsSubmitting(true);
     try {
       await addDoc(collection(db, FIRESTORE_COLLECTION), {
@@ -275,11 +288,13 @@ export default function App() {
   const syncLabel =
     syncState === 'live'
       ? `Synchronisé en direct · ${wishes.length} vœux accrochés`
-      : syncState === 'offline'
-        ? 'Connexion hors ligne · affichage des vœux enregistrés'
-        : syncState === 'error'
-          ? 'Synchronisation interrompue · réessayez plus tard'
-          : 'Connexion au sapin partagé...';
+      : syncState === 'unconfigured'
+        ? 'Mode aperçu · configurez Firebase pour la synchronisation en direct'
+        : syncState === 'offline'
+          ? 'Connexion hors ligne · affichage des vœux enregistrés'
+          : syncState === 'error'
+            ? 'Synchronisation interrompue · réessayez plus tard'
+            : 'Connexion au sapin partagé...';
 
   return (
     <div className="relative min-h-screen text-[#f6efe7]">

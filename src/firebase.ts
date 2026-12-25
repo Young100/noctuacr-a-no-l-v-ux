@@ -1,6 +1,11 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getAuth, type Auth } from 'firebase/auth';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 
 export const FIRESTORE_COLLECTION = 'voeux_noel';
 
@@ -45,9 +50,27 @@ const firestoreDatabaseId =
   localConfig.firestoreDatabaseId ||
   '(default)';
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firestoreDatabaseId);
-export const auth = getAuth(app);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
+);
+
+let dbInstance: Firestore | null = null;
+let authInstance: Auth | null = null;
+
+if (isFirebaseConfigured) {
+  try {
+    const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    dbInstance = getFirestore(app, firestoreDatabaseId);
+    authInstance = getAuth(app);
+  } catch (error) {
+    console.error('Firebase initialization failed:', error);
+    dbInstance = null;
+    authInstance = null;
+  }
+}
+
+export const db = dbInstance;
+export const auth = authInstance;
 
 export enum OperationType {
   CREATE = 'create',
@@ -80,16 +103,17 @@ export function buildFirestoreErrorInfo(
   operationType: OperationType,
   path: string | null,
 ): FirestoreErrorInfo {
+  const currentUser = auth?.currentUser;
   return {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) ?? [],
@@ -110,6 +134,9 @@ export function handleFirestoreError(
 }
 
 export async function testFirestoreConnection(): Promise<'online' | 'offline' | 'error'> {
+  if (!db) {
+    return 'offline';
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return 'online';
@@ -120,7 +147,10 @@ export async function testFirestoreConnection(): Promise<'online' | 'offline' | 
       return 'offline';
     }
     // permission-denied on /test/connection still confirms the backend responded online
-    if (message.includes('permission-denied') || message.includes('Missing or insufficient permissions')) {
+    if (
+      message.includes('permission-denied') ||
+      message.includes('Missing or insufficient permissions')
+    ) {
       return 'online';
     }
     return 'error';
