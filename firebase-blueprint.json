@@ -1,0 +1,40 @@
+{
+  "entities": {
+    "WishNote": {
+      "title": "WishNote",
+      "description": "A Christmas wish hung on the shared 3D tree.",
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "description": "Display name or nickname of the friend leaving the wish.",
+          "minLength": 1,
+          "maxLength": 28
+        },
+        "message": {
+          "type": "string",
+          "description": "The Christmas wish message.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "theme": {
+          "type": "string",
+          "description": "Paper style theme for the hanging note.",
+          "enum": ["cream", "kraft", "crimson", "pine"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the wish was created."
+        }
+      },
+      "required": ["author", "message", "theme", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/voeux_noel/{docId}": {
+      "schema": { "$ref": "#/entities/WishNote" },
+      "description": "Public shared collection of Christmas wishes displayed on the 3D tree."
+    }
+  }
+}

@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joyeux Noël — Le Sapin des Vœux</title>
+
+  <!-- Polices : Sacramento (script moderne & géométrique), Outfit, Caveat -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Outfit:wght@300;400;500;600;700&family=Sacramento&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Firebase App + Cloud Firestore (SDK compat officiel) -->
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
+
+  <style>
+    :root {
+      --gold: #f5d07a;
+      --gold-strong: #e2a93b;
+      --text-light: #f6f2eb;
+      --glass: rgba(9, 25, 36, 0.72);
+      --glass-border: rgba(245, 208, 122, 0.28);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: "Outfit", sans-serif;
+      background: radial-gradient(circle at 50% 25%, #113040 0%, #071620 55%, #030b11 100%);
+      color: var(--text-light);
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    #christmas-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: block;
+    }
+
+    .ambient-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(2, 8, 14, 0.65) 100%);
+    }
+
+    main {
+      position: relative;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* ---------------- HERO ---------------- */
+    .hero {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      padding: 3.5rem 1.5rem 2.5rem;
+    }
+
+    .hero-header {
+      margin-top: 1vh;
+      animation: fadeDown 1.2s ease-out both;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 1.1rem;
+      border-radius: 999px;
+      background: rgba(245, 208, 122, 0.12);
+      border: 1px solid rgba(245, 208, 122, 0.35);
+      color: var(--gold);
+      font-size: 0.8rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      backdrop-filter: blur(8px);
+      margin-bottom: 0.9rem;
+    }
+
+    .hero-title {
+      font-family: "Sacramento", cursive;
+      font-size: clamp(4.2rem, 11vw, 8.8rem);
+      font-weight: 400;
+      line-height: 0.95;
+      background: linear-gradient(135deg, #fff7df 0%, #f5d07a 42%, #e2a93b 70%, #fff4d1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 6px 24px rgba(245, 208, 122, 0.35));
+      padding: 0.2rem 0.6rem;
+    }
+
+    .hero-subtitle {
+      margin-top: 0.4rem;
+      font-size: clamp(0.95rem, 2vw, 1.15rem);
+      font-weight: 300;
+      color: rgba(246, 242, 235, 0.86);
+      max-width: 520px;
+      margin-inline: auto;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+    }
+
+    .scroll-cue {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.55rem;
+      color: var(--gold);
+      font-size: 0.85rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-decoration: none;
+      background: rgba(6, 19, 28, 0.55);
+      padding: 0.8rem 1.4rem;
+      border-radius: 999px;
+      border: 1px solid rgba(245, 208, 122, 0.25);
+      backdrop-filter: blur(8px);
+      transition: transform 0.3s ease, border-color 0.3s ease;
+    }
+
+    .scroll-cue:hover { transform: translateY(-2px); border-color: var(--gold); }
+
+    .scroll-arrow {
+      width: 20px;
+      height: 20px;
+      border-right: 2px solid var(--gold);
+      border-bottom: 2px solid var(--gold);
+      transform: rotate(45deg);
+      animation: bounceArrow 1.7s infinite;
+    }
+
+    /* ---------------- ZONE SCROLL 360° ---------------- */
+    #tree-tour { position: relative; height: 360vh; }
+
+    .sticky-hud {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 2rem clamp(1rem, 5vw, 4.5rem);
+      pointer-events: none;
+    }
+
+    .rotation-hud {
+      position: absolute;
+      top: 1.5rem;
+      left: clamp(1rem, 4vw, 3rem);
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      padding: 0.65rem 1.1rem;
+      border-radius: 999px;
+      backdrop-filter: blur(12px);
+      pointer-events: auto;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .hud-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 10px var(--gold);
+    }
+
+    .hud-text { font-size: 0.82rem; letter-spacing: 0.06em; color: #f4ebd9; }
+    .hud-angle { font-weight: 700; color: var(--gold); min-width: 38px; text-align: right; }
+
+    .wish-paper-wrapper {
+      pointer-events: auto;
+      width: min(360px, 92vw);
+      perspective: 1000px;
+      transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .wish-paper-wrapper.hidden {
+      opacity: 0;
+      transform: translateY(24px) scale(0.95);
+      pointer-events: none;
+    }
+
+    .paper-note {
+      position: relative;
+      background:
+        repeating-linear-gradient(transparent, transparent 27px, rgba(168, 146, 110, 0.16) 28px),
+        radial-gradient(circle at top left, #fffdf7, #f5e8cc);
+      color: #2b2118;
+      padding: 2.2rem 1.7rem 1.6rem;
+      border-radius: 4px 12px 6px 10px;
+      box-shadow:
+        0 20px 45px rgba(0, 0, 0, 0.48),
+        0 2px 6px rgba(0, 0, 0, 0.25),
+        inset 0 0 28px rgba(196, 164, 108, 0.22);
+      transform: rotate(-1.5deg);
+      transition: transform 0.35s ease, background 0.35s ease;
+    }
+
+    .paper-note[data-theme="kraft"] {
+      background:
+        repeating-linear-gradient(transparent, transparent 27px, rgba(92, 63, 30, 0.14) 28px),
+        linear-gradient(145deg, #e7cba0, #cfa773);
+      color: #2c1d0e;
+    }
+
+    .paper-note[data-theme="crimson"] {
+      background:
+        repeating-linear-gradient(transparent, transparent 27px, rgba(255, 235, 210, 0.14) 28px),
+        linear-gradient(145deg, #9d1e28, #6f1119);
+      color: #fff5e6;
+    }
+
+    .paper-note[data-theme="pine"] {
+      background:
+        repeating-linear-gradient(transparent, transparent 27px, rgba(245, 208, 122, 0.14) 28px),
+        linear-gradient(145deg, #1b4b33, #0f2f1f);
+      color: #f8f1e1;
+    }
+
+    .paper-tape {
+      position: absolute;
+      top: -13px;
+      left: 50%;
+      transform: translateX(-50%) rotate(2deg);
+      width: 82px;
+      height: 24px;
+      background: rgba(245, 208, 122, 0.72);
+      border-left: 1px dashed rgba(120, 85, 20, 0.3);
+      border-right: 1px dashed rgba(120, 85, 20, 0.3);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    .paper-pin {
+      position: absolute;
+      top: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ff8289, #a6141d);
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    .paper-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      opacity: 0.72;
+      margin-bottom: 0.65rem;
+      font-weight: 600;
+    }
+
+    .paper-message {
+      font-family: "Caveat", cursive;
+      font-size: 1.65rem;
+      line-height: 1.28;
+      margin-bottom: 1rem;
+      word-break: break-word;
+    }
+
+    .paper-author {
+      font-family: "Caveat", cursive;
+      font-size: 1.4rem;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .paper-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 0.9rem;
+      gap: 0.6rem;
+    }
+
+    .paper-nav-btn {
+      flex: 1;
+      padding: 0.55rem 0.8rem;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass);
+      color: var(--gold);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: background 0.25s ease, transform 0.2s ease;
+    }
+
+    .paper-nav-btn:hover { background: rgba(245, 208, 122, 0.2); transform: translateY(-1px); }
+
+    /* ---------------- SECTION FINALE ---------------- */
+    .actions-section {
+      pointer-events: auto;
+      position: relative;
+      padding: 4rem 1.25rem 5rem;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(5, 16, 24, 0.86) 14%,
+        rgba(5, 15, 22, 0.96) 100%
+      );
+      backdrop-filter: blur(6px);
+    }
+
+    .actions-container { max-width: 1080px; margin: 0 auto; }
+
+    .section-heading { text-align: center; margin-bottom: 2.2rem; }
+
+    .section-heading h2 {
+      font-family: "Sacramento", cursive;
+      font-size: clamp(2.8rem, 6vw, 4.4rem);
+      font-weight: 400;
+      color: var(--gold);
+      line-height: 1.05;
+    }
+
+    .section-heading p {
+      color: rgba(246, 242, 235, 0.8);
+      font-weight: 300;
+      max-width: 600px;
+      margin: 0.5rem auto 0;
+    }
+
+    .sync-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      margin-top: 0.9rem;
+      padding: 0.35rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e6dfd0;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 1.8rem;
+      align-items: start;
+    }
+
+    .festive-card {
+      background: linear-gradient(160deg, rgba(16, 40, 56, 0.84), rgba(8, 22, 32, 0.92));
+      border: 1px solid var(--glass-border);
+      border-radius: 22px;
+      padding: 1.8rem;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(14px);
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--gold);
+      margin-bottom: 0.4rem;
+    }
+
+    .card-desc {
+      font-size: 0.9rem;
+      color: rgba(246, 242, 235, 0.75);
+      margin-bottom: 1.4rem;
+      line-height: 1.5;
+    }
+
+    .form-group { margin-bottom: 1rem; }
+
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: rgba(245, 208, 122, 0.92);
+      margin-bottom: 0.4rem;
+      letter-spacing: 0.03em;
+    }
+
+    .form-control {
+      width: 100%;
+      padding: 0.78rem 0.95rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(4, 13, 20, 0.72);
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .form-control:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(245, 208, 122, 0.16);
+    }
+
+    textarea.form-control { resize: vertical; min-height: 92px; }
+
+    .paper-themes {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+    }
+
+    .theme-option {
+      cursor: pointer;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 0.5rem 0.3rem;
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 600;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .theme-option.active { border-color: var(--gold); transform: translateY(-2px); }
+    .theme-cream { background: #f5e8cc; color: #2b2118; }
+    .theme-kraft { background: #d6ae7b; color: #2c1d0e; }
+    .theme-crimson { background: #8c1922; color: #fff4e4; }
+    .theme-pine { background: #18442e; color: #f8f1e1; }
+
+    .btn {
+      width: 100%;
+      padding: 0.9rem 1.2rem;
+      border: none;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+
+    .btn:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.06); }
+    .btn:disabled { opacity: 0.65; cursor: wait; }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #f7d98b, #d89b2b);
+      color: #1d1405;
+      box-shadow: 0 8px 24px rgba(226, 169, 59, 0.32);
+    }
+
+    .btn-whatsapp {
+      background: linear-gradient(135deg, #25d366, #169c46);
+      color: #ffffff;
+      box-shadow: 0 8px 24px rgba(37, 211, 102, 0.28);
+    }
+
+    .btn-messenger {
+      background: linear-gradient(135deg, #0099ff, #a033ff, #ff5280);
+      color: #ffffff;
+      box-shadow: 0 8px 24px rgba(0, 153, 255, 0.3);
+    }
+
+    .phone-row { display: grid; grid-template-columns: 140px 1fr; gap: 0.6rem; }
+
+    .divider-or {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      margin: 1.3rem 0;
+      color: rgba(246, 242, 235, 0.45);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }
+
+    .divider-or::before,
+    .divider-or::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .wishes-strip {
+      margin-top: 2.2rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.7rem;
+    }
+
+    .wish-pill {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(245, 208, 122, 0.22);
+      color: #f4ebd9;
+      padding: 0.45rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .wish-pill:hover,
+    .wish-pill.active {
+      background: rgba(245, 208, 122, 0.18);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 1.5rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: rgba(11, 34, 46, 0.95);
+      border: 1px solid var(--gold);
+      color: #fff6e0;
+      padding: 0.85rem 1.4rem;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      z-index: 50;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transition: transform 0.35s ease, opacity 0.35s ease;
+      pointer-events: none;
+      text-align: center;
+      max-width: 90vw;
+    }
+
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    footer {
+      text-align: center;
+      margin-top: 3rem;
+      color: rgba(246, 242, 235, 0.45);
+      font-size: 0.82rem;
+    }
+
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes bounceArrow {
+      0%, 100% { transform: rotate(45deg) translate(0, 0); }
+      50% { transform: rotate(45deg) translate(5px, 5px); }
+    }
+
+    @media (max-width: 820px) {
+      .sticky-hud { align-items: flex-end; justify-content: center; padding-bottom: 1.3rem; }
+      .wish-paper-wrapper { width: min(350px, 94vw); }
+      .paper-note { padding: 1.7rem 1.3rem 1.2rem; }
+      .paper-message { font-size: 1.42rem; }
+      .phone-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="christmas-canvas"></canvas>
+  <div class="ambient-vignette"></div>
+
+  <main>
+    <!-- 1. ACCUEIL -->
+    <section class="hero" id="accueil">
+      <div class="hero-header">
+        <div class="hero-badge">✨ Édition des Fêtes ✨</div>
+        <h1 class="hero-title">Joyeux Noël</h1>
+        <p class="hero-subtitle">
+          Faites tourner le sapin pour lire les vœux accrochés aux branches, et déposez le vôtre pour vos ami(e)s.
+        </p>
+      </div>
+
+      <a href="#tree-tour" class="scroll-cue">
+        <span>Découvrir les vœux sur le sapin</span>
+        <span class="scroll-arrow"></span>
+      </a>
+    </section>
+
+    <!-- 2. ROTATION 360° DU SAPIN AU SCROLL -->
+    <section id="tree-tour">
+      <div class="sticky-hud">
+        <div class="rotation-hud">
+          <span class="hud-dot"></span>
+          <span class="hud-text">Rotation du sapin</span>
+          <span class="hud-angle" id="angle-display">0°</span>
+        </div>
+
+        <div class="wish-paper-wrapper hidden" id="wish-card-wrapper">
+          <article class="paper-note" id="paper-note" data-theme="cream">
+            <div class="paper-tape"></div>
+            <div class="paper-pin"></div>
+            <div class="paper-meta">
+              <span id="note-counter">Vœu 1 / 5</span>
+              <span>🎄 Accroché au sapin</span>
+            </div>
+            <p class="paper-message" id="note-message">...</p>
+            <div class="paper-author" id="note-author">— Prénom</div>
+          </article>
+
+          <div class="paper-nav">
+            <button type="button" class="paper-nav-btn" id="prev-wish">← Précédent</button>
+            <button type="button" class="paper-nav-btn" id="next-wish">Suivant →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. FIN DE PAGE : AJOUTER UN VŒU & INVITER -->
+    <section class="actions-section" id="participer">
+      <div class="actions-container">
+        <div class="section-heading">
+          <h2>Accrochez votre vœu</h2>
+          <p>
+            Ajoutez votre mot doux sur un bout de papier accroché au sapin, puis invitez d'autres ami(e)s à faire de même.
+          </p>
+          <div class="sync-status" id="sync-status">⏳ Connexion au sapin...</div>
+        </div>
+
+        <div class="cards-grid">
+          <div class="festive-card">
+            <h3 class="card-title">📝 Écrire un vœu sur le sapin</h3>
+            <p class="card-desc">
+              Votre message apparaîtra sur une nouvelle note accrochée aux branches du sapin 3D.
+            </p>
+
+            <form id="wish-form">
+              <div class="form-group">
+                <label for="friend-name">Votre prénom ou surnom</label>
+                <input
+                  type="text"
+                  id="friend-name"
+                  class="form-control"
+                  placeholder="Ex : Aminata, Moussa, Sarah..."
+                  maxlength="28"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="friend-wish">Votre vœu de Noël</label>
+                <textarea
+                  id="friend-wish"
+                  class="form-control"
+                  placeholder="Je vous souhaite un Noël rempli de joie, de paix et de beaux souvenirs..."
+                  maxlength="180"
+                  required
+                ></textarea>
+              </div>
+
+              <div class="form-group">
+                <label>Style du bout de papier</label>
+                <div class="paper-themes" id="theme-selector">
+                  <div class="theme-option theme-cream active" data-theme="cream">Crème</div>
+                  <div class="theme-option theme-kraft" data-theme="kraft">Kraft</div>
+                  <div class="theme-option theme-crimson" data-theme="crimson">Rouge</div>
+                  <div class="theme-option theme-pine" data-theme="pine">Sapin</div>
+                </div>
+              </div>
+
+              <button type="submit" id="submit-wish-btn" class="btn btn-gold">
+                ✨ Accrocher mon vœu au sapin
+              </button>
+            </form>
+          </div>
+
+          <div class="festive-card">
+            <h3 class="card-title">🎁 Inviter d'autres ami(e)s</h3>
+            <p class="card-desc">
+              Partagez ce sapin interactif pour que vos proches viennent y déposer leur propre vœu.
+            </p>
+
+            <form id="whatsapp-form">
+              <div class="form-group">
+                <label for="wa-country">WhatsApp — Indicatif pays & Numéro</label>
+                <div class="phone-row">
+                  <select id="wa-country" class="form-control">
+                    <option value="226" selected>🇧🇫 +226 (BF)</option>
+                    <option value="225">🇨🇮 +225 (CI)</option>
+                    <option value="221">🇸🇳 +221 (SN)</option>
+                    <option value="223">🇲🇱 +223 (ML)</option>
+                    <option value="228">🇹🇬 +228 (TG)</option>
+                    <option value="229">🇧🇯 +229 (BJ)</option>
+                    <option value="227">🇳🇪 +227 (NE)</option>
+                    <option value="33">🇫🇷 +33 (FR)</option>
+                    <option value="32">🇧🇪 +32 (BE)</option>
+                    <option value="41">🇨🇭 +41 (CH)</option>
+                    <option value="1">🇨🇦 +1 (CA/US)</option>
+                    <option value="">Autre...</option>
+                  </select>
+                  <input
+                    type="tel"
+                    id="wa-phone"
+                    class="form-control"
+                    placeholder="Ex : 70 12 34 56"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="form-group" id="custom-code-group" style="display: none;">
+                <label for="wa-custom-code">Indicatif personnalisé (sans le +)</label>
+                <input
+                  type="text"
+                  id="wa-custom-code"
+                  class="form-control"
+                  placeholder="Ex : 237, 212..."
+                />
+              </div>
+
+              <button type="submit" class="btn btn-whatsapp">
+                💬 Inviter sur WhatsApp
+              </button>
+            </form>
+
+            <div class="divider-or">ou</div>
+
+            <button type="button" id="messenger-btn" class="btn btn-messenger">
+              ⚡ Choisir un contact sur Messenger
+            </button>
+            <p style="font-size: 0.78rem; color: rgba(246,242,235,0.58); margin-top: 0.65rem; text-align: center;">
+              Sur mobile, ouvre Messenger sur la sélection de vos amis. Sur ordinateur, copie l'invitation et ouvre Messenger.
+            </p>
+          </div>
+        </div>
+
+        <div class="wishes-strip" id="wishes-pills"></div>
+
+        <footer>
+          Fait avec chaleur pour les fêtes • Joyeux Noël à tous ✨
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* ============================================================
+       1. CONFIGURATION FIREBASE FIRESTORE
+       Remplacez les valeurs ci-dessous par celles de votre projet Firebase
+       (Paramètres du projet > Vos applications > Application Web)
+       ============================================================ */
+    const firebaseConfig = {
+      apiKey: "VOTRE_API_KEY",
+      authDomain: "VOTRE_PROJET.firebaseapp.com",
+      projectId: "VOTRE_PROJET_ID",
+      storageBucket: "VOTRE_PROJET.firebasestorage.app",
+      messagingSenderId: "VOTRE_SENDER_ID",
+      appId: "VOTRE_APP_ID"
+    };
+
+    const FIRESTORE_COLLECTION = "voeux_noel";
+    const SHOW_DEFAULT_WISHES = true; // Passez à false si vous ne voulez afficher que les vœux Firestore
+
+    const DEFAULT_WISHES = [
+      {
+        author: "Aminata",
+        message: "Joyeux Noël la team ! Que cette fin d'année nous apporte mille éclats de rire et de beaux projets ensemble.",
+        theme: "cream"
+      },
+      {
+        author: "Moussa",
+        message: "Paix, santé et réussite à chacun d'entre vous. Merci d'être des amis en or toute l'année !",
+        theme: "kraft"
+      },
+      {
+        author: "Chloé",
+        message: "Que la magie de Noël illumine vos foyers et réchauffe vos cœurs. Profitez bien de vos proches !",
+        theme: "crimson"
+      },
+      {
+        author: "Yacouba",
+        message: "Un immense Joyeux Noël ! Hâte qu'on se retrouve bientôt pour fêter la nouvelle année comme il se doit.",
+        theme: "pine"
+      },
+      {
+        author: "Fatou",
+        message: "Douceur, lumière et bonheur infini sous le sapin pour vous tous mes ami(e)s chéri(e)s ✨",
+        theme: "cream"
+      }
+    ];
+
+    const STORAGE_KEY = "sapin_noel_voeux_v1";
+    const syncStatusEl = document.getElementById("sync-status");
+
+    let wishes = loadLocalWishes();
+    let db = null;
+    let selectedPaperTheme = "cream";
+    let activeWishIndex = 0;
+
+    function loadLocalWishes() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return [...DEFAULT_WISHES];
+    }
+
+    function saveLocalWishes(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+
+    /* ============================================================
+       2. INITIALISATION FIRESTORE TEMPS RÉEL (AVEC FALLBACK LOCAL)
+       ============================================================ */
+    function initFirestore() {
+      const configured =
+        firebaseConfig.apiKey &&
+        !firebaseConfig.apiKey.startsWith("VOTRE_") &&
+        typeof firebase !== "undefined";
+
+      if (!configured) {
+        syncStatusEl.textContent = "🟡 Mode aperçu local (ajoutez votre config Firebase pour synchroniser entre amis)";
+        return;
+      }
+
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        db = firebase.firestore();
+
+        // Écoute en temps réel de la collection Firestore
+        db.collection(FIRESTORE_COLLECTION)
+          .orderBy("createdAt", "asc")
+          .onSnapshot(
+            (snapshot) => {
+              const cloudWishes = [];
+              snapshot.forEach((doc) => {
+                const data = doc.data();
+                if (data && data.author && data.message) {
+                  cloudWishes.push({
+                    id: doc.id,
+                    author: String(data.author),
+                    message: String(data.message),
+                    theme: data.theme || "cream"
+                  });
+                }
+              });
+
+              wishes = SHOW_DEFAULT_WISHES
+                ? [...DEFAULT_WISHES, ...cloudWishes]
+                : (cloudWishes.length ? cloudWishes : [...DEFAULT_WISHES]);
+
+              syncStatusEl.textContent = `🟢 Connecté à Firestore — ${wishes.length} vœux accrochés en direct`;
+              rebuildTreeNotes();
+              renderWishesPills();
+              updateWishUI(Math.min(activeWishIndex, wishes.length - 1));
+            },
+            (err) => {
+              console.error("Erreur Firestore :", err);
+              syncStatusEl.textContent = "🟠 Firestore bloqué (vérifiez vos règles de sécurité Firestore)";
+            }
+          );
+      } catch (err) {
+        console.error("Initialisation Firebase échouée :", err);
+        syncStatusEl.textContent = "🟡 Mode local actif (erreur d'initialisation Firebase)";
+      }
+    }
+
+    /* ============================================================
+       3. SCÈNE 3D RÉALISTE (THREE.JS)
+       ============================================================ */
+    const canvas = document.getElementById("christmas-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x06131c, 0.042);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 2.7, 9.2);
+
+    const hemiLight = new THREE.HemisphereLight(0xaad4ff, 0x1e140c, 0.65);
+    scene.add(hemiLight);
+
+    const moonLight = new THREE.DirectionalLight(0xcbe2ff, 0.85);
+    moonLight.position.set(-6, 10, 6);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.width = 1024;
+    moonLight.shadow.mapSize.height = 1024;
+    scene.add(moonLight);
+
+    const warmFrontLight = new THREE.PointLight(0xffcb77, 1.4, 22);
+    warmFrontLight.position.set(3.5, 3.5, 5.5);
+    scene.add(warmFrontLight);
+
+    const starGlowLight = new THREE.PointLight(0xffe08a, 1.9, 10);
+    starGlowLight.position.set(0, 5.55, 0);
+    scene.add(starGlowLight);
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(14, 64),
+      new THREE.MeshStandardMaterial({ color: 0xdce8f2, roughness: 0.9, metalness: 0.02 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.35;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const treeGroup = new THREE.Group();
+    scene.add(treeGroup);
+
+    const skirtMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.15, 2.35, 0.08, 48),
+      new THREE.MeshStandardMaterial({ color: 0x7d141d, roughness: 0.85 })
+    );
+    skirtMesh.position.y = -0.31;
+    skirtMesh.receiveShadow = true;
+    treeGroup.add(skirtMesh);
+
+    const skirtTrim = new THREE.Mesh(
+      new THREE.TorusGeometry(2.25, 0.06, 16, 64),
+      new THREE.MeshStandardMaterial({ color: 0xe6b85c, roughness: 0.35, metalness: 0.7 })
+    );
+    skirtTrim.rotation.x = Math.PI / 2;
+    skirtTrim.position.y = -0.27;
+    treeGroup.add(skirtTrim);
+
+    const trunkMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.42, 1.3, 18),
+      new THREE.MeshStandardMaterial({ color: 0x422613, roughness: 0.95 })
+    );
+    trunkMesh.position.y = 0.28;
+    trunkMesh.castShadow = true;
+    treeGroup.add(trunkMesh);
+
+    function createPineLayer(radius, height, yPos, colorHex, seedOffset) {
+      const geo = new THREE.ConeGeometry(radius, height, 36, 6, false);
+      const pos = geo.attributes.position;
+      const colors = [];
+      const baseColor = new THREE.Color(colorHex);
+      const tipColor = new THREE.Color(0x286643);
+      const snowColor = new THREE.Color(0xeef5fc);
+
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const angle = Math.atan2(vz, vx);
+        const dist = Math.sqrt(vx * vx + vz * vz);
+
+        if (dist > 0.05) {
+          const branchWave = Math.sin(angle * 9 + seedOffset) * 0.11 + Math.cos(angle * 15 - seedOffset) * 0.06;
+          const factor = 1 + branchWave;
+          pos.setX(i, vx * factor);
+          pos.setZ(i, vz * factor);
+          pos.setY(i, vy - Math.abs(branchWave) * 0.28);
+        }
+
+        const c = baseColor.clone().lerp(tipColor, Math.min(1, dist / radius));
+        if (vy < -height * 0.22 && dist > radius * 0.72 && Math.sin(angle * 7 + seedOffset) > 0.45) {
+          c.lerp(snowColor, 0.45);
+        }
+        colors.push(c.r, c.g, c.b);
+      }
+
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 })
+      );
+      mesh.position.y = yPos;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    const tierCount = 11;
+    for (let t = 0; t < tierCount; t++) {
+      const ratio = t / (tierCount - 1);
+      const radius = 2.08 * (1 - ratio * 0.82) + 0.16;
+      const height = 1.25 - ratio * 0.45;
+      const yPos = 0.85 + ratio * 3.85;
+      const layer = createPineLayer(radius, height, yPos, t % 2 === 0 ? 0x103824 : 0x14442b, t * 1.37);
+      layer.rotation.y = t * 0.55;
+      treeGroup.add(layer);
+    }
+
+    function createStarMesh() {
+      const shape = new THREE.Shape();
+      const spikes = 5;
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? 0.42 : 0.18;
+        const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      shape.closePath();
+
+      const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.1, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 3
+      });
+      extrudeGeo.center();
+
+      const star = new THREE.Mesh(
+        extrudeGeo,
+        new THREE.MeshStandardMaterial({
+          color: 0xffdf7a, emissive: 0xffb703, emissiveIntensity: 0.65, metalness: 0.88, roughness: 0.18
+        })
+      );
+      star.position.set(0, 5.42, 0);
+      return star;
+    }
+    const starTopper = createStarMesh();
+    treeGroup.add(starTopper);
+
+    const ornamentColors = [0xc81e2b, 0xf2c14e, 0xe8edf2, 0x1d7849, 0xd48c2a];
+    const ornamentGeo = new THREE.SphereGeometry(0.115, 24, 24);
+    for (let i = 0; i < 42; i++) {
+      const ratio = 0.08 + (i / 42) * 0.82;
+      const y = 0.55 + ratio * 4.3;
+      const maxR = (2.08 * (1 - ratio * 0.82) + 0.12) * 0.86;
+      const angle = i * 2.39996;
+      const ball = new THREE.Mesh(
+        ornamentGeo,
+        new THREE.MeshStandardMaterial({
+          color: ornamentColors[i % ornamentColors.length], metalness: 0.85, roughness: 0.16
+        })
+      );
+      ball.position.set(Math.cos(angle) * maxR, y, Math.sin(angle) * maxR);
+      ball.castShadow = true;
+      treeGroup.add(ball);
+    }
+
+    const fairyLights = [];
+    const bulbGeo = new THREE.SphereGeometry(0.045, 10, 10);
+    for (let i = 0; i < 95; i++) {
+      const t = i / 95;
+      const y = 0.45 + t * 4.55;
+      const r = (2.1 * (1 - t * 0.84) + 0.14) * 0.92;
+      const angle = t * Math.PI * 12;
+      const bulb = new THREE.Mesh(
+        bulbGeo,
+        new THREE.MeshBasicMaterial({ color: i % 3 !== 0 ? 0xffe29a : 0xff9f68 })
+      );
+      bulb.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+      bulb.userData = { phase: i * 0.5, baseScale: 0.85 + (i % 3) * 0.2 };
+      treeGroup.add(bulb);
+      fairyLights.push(bulb);
+    }
+
+    function addGiftBox(x, z, w, h, d, boxColor, ribbonColor, rotY) {
+      const gift = new THREE.Group();
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: boxColor, roughness: 0.5, metalness: 0.1 })
+      );
+      box.castShadow = true;
+      box.receiveShadow = true;
+      gift.add(box);
+
+      const ribMat = new THREE.MeshStandardMaterial({ color: ribbonColor, roughness: 0.25, metalness: 0.7 });
+      gift.add(
+        new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, d * 0.18), ribMat),
+        new THREE.Mesh(new THREE.BoxGeometry(w * 0.18, h + 0.02, d + 0.02), ribMat)
+      );
+
+      gift.position.set(x, -0.27 + h / 2, z);
+      gift.rotation.y = rotY;
+      treeGroup.add(gift);
+    }
+    addGiftBox(1.25, 0.95, 0.58, 0.44, 0.52, 0xa81824, 0xf4cb6b, 0.4);
+    addGiftBox(-1.35, 0.7, 0.65, 0.36, 0.48, 0x16593a, 0xe8d08e, -0.35);
+    addGiftBox(0.35, 1.5, 0.46, 0.38, 0.46, 0xe3b34c, 0xa81824, 0.8);
+    addGiftBox(-0.6, -1.35, 0.54, 0.48, 0.54, 0xd9e2ec, 0xc81e2b, 0.2);
+
+    /* ============================================================
+       4. NOTES PAPIER 3D ACCROCHÉES AU SAPIN
+       ============================================================ */
+    const notesGroup = new THREE.Group();
+    treeGroup.add(notesGroup);
+    let noteMeshes = [];
+
+    function createNoteTexture(wish) {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 300;
+      const ctx = c.getContext("2d");
+
+      const palettes = {
+        cream: { bg: "#fdf5e2", line: "#d9c6a3", text: "#2b2118" },
+        kraft: { bg: "#ddb680", line: "#b58952", text: "#2c1d0e" },
+        crimson: { bg: "#8c1b24", line: "#b4434b", text: "#fff4e4" },
+        pine: { bg: "#19452f", line: "#3c6f55", text: "#f8f1e1" }
+      };
+      const pal = palettes[wish.theme] || palettes.cream;
+
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      ctx.strokeStyle = pal.line;
+      ctx.lineWidth = 2;
+      for (let y = 65; y < 270; y += 34) {
+        ctx.beginPath();
+        ctx.moveTo(20, y);
+        ctx.lineTo(236, y);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#d9363e";
+      ctx.beginPath();
+      ctx.arc(128, 26, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = pal.text;
+      ctx.font = "bold 28px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillText(wish.author.slice(0, 14), 128, 92);
+
+      ctx.font = "20px Georgia, serif";
+      const words = wish.message.split(" ");
+      let line = "";
+      let yPos = 136;
+      for (let n = 0; n < words.length && yPos < 250; n++) {
+        const testLine = line + words[n] + " ";
+        if (ctx.measureText(testLine).width > 205 && n > 0) {
+          ctx.fillText(line.trim(), 128, yPos);
+          line = words[n] + " ";
+          yPos += 34;
+        } else {
+          line = testLine;
+        }
+      }
+      if (yPos < 255) ctx.fillText(line.trim(), 128, yPos);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function rebuildTreeNotes() {
+      while (notesGroup.children.length > 0) {
+        notesGroup.remove(notesGroup.children[0]);
+      }
+      noteMeshes = [];
+
+      const count = wishes.length;
+      wishes.forEach((wish, idx) => {
+        const angle = (idx / count) * Math.PI * 2;
+        const heightRatio = 0.2 + ((idx % 4) / 4) * 0.56;
+        const y = 0.95 + heightRatio * 3.4;
+        const radius = (2.08 * (1 - heightRatio * 0.8) + 0.16) * 0.98;
+
+        const holder = new THREE.Group();
+        holder.position.set(Math.sin(angle) * radius, y, Math.cos(angle) * radius);
+        holder.rotation.y = angle;
+
+        const stringMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.008, 0.008, 0.18, 6),
+          new THREE.MeshStandardMaterial({ color: 0xf5d07a, metalness: 0.6, roughness: 0.3 })
+        );
+        stringMesh.position.set(0, 0.22, 0.02);
+        holder.add(stringMesh);
+
+        const noteMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.34, 0.4, 0.014),
+          new THREE.MeshStandardMaterial({
+            map: createNoteTexture(wish), roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide
+          })
+        );
+        noteMesh.position.set(0, -0.02, 0.06);
+        noteMesh.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.08;
+        noteMesh.rotation.x = -0.14;
+        noteMesh.castShadow = true;
+        noteMesh.userData = { wishIndex: idx };
+
+        holder.add(noteMesh);
+        notesGroup.add(holder);
+        noteMeshes.push(noteMesh);
+      });
+    }
+
+    /* ============================================================
+       5. NEIGE 3D
+       ============================================================ */
+    function createSnowTexture() {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext("2d");
+      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+      grad.addColorStop(0.45, "rgba(235, 246, 255, 0.75)");
+      grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const snowCount = 700;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPositions = new Float32Array(snowCount * 3);
+    const snowSpeeds = new Float32Array(snowCount);
+    for (let i = 0; i < snowCount; i++) {
+      snowPositions[i * 3] = (Math.random() - 0.5) * 26;
+      snowPositions[i * 3 + 1] = Math.random() * 14 - 1;
+      snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 20;
+      snowSpeeds[i] = 0.008 + Math.random() * 0.018;
+    }
+    snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPositions, 3));
+    const snowParticles = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({
+        size: 0.22, map: createSnowTexture(), transparent: true, opacity: 0.85,
+        depthWrite: false, blending: THREE.AdditiveBlending
+      })
+    );
+    scene.add(snowParticles);
+
+    /* ============================================================
+       6. SCROLL 360°, RAYCASTING & INTERFACE NOTES
+       ============================================================ */
+    const tourSection = document.getElementById("tree-tour");
+    const angleDisplay = document.getElementById("angle-display");
+    const wishCardWrapper = document.getElementById("wish-card-wrapper");
+    const paperNoteEl = document.getElementById("paper-note");
+    const noteCounterEl = document.getElementById("note-counter");
+    const noteMessageEl = document.getElementById("note-message");
+    const noteAuthorEl = document.getElementById("note-author");
+    const wishesPillsEl = document.getElementById("wishes-pills");
+
+    let targetTreeRotation = 0;
+    let currentTreeRotation = 0;
+    let targetCamZ = 9.2;
+    let targetCamY = 2.65;
+    let inTourZone = false;
+
+    function updateWishUI(index) {
+      if (!wishes.length) return;
+      activeWishIndex = ((index % wishes.length) + wishes.length) % wishes.length;
+      const w = wishes[activeWishIndex];
+
+      paperNoteEl.setAttribute("data-theme", w.theme || "cream");
+      noteCounterEl.textContent = `Vœu ${activeWishIndex + 1} / ${wishes.length}`;
+      noteMessageEl.textContent = `« ${w.message} »`;
+      noteAuthorEl.textContent = `— ${w.author}`;
+
+      document.querySelectorAll(".wish-pill").forEach((pill, i) => {
+        pill.classList.toggle("active", i === activeWishIndex);
+      });
+    }
+
+    function renderWishesPills() {
+      wishesPillsEl.innerHTML = "";
+      wishes.forEach((w, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "wish-pill" + (idx === activeWishIndex ? " active" : "");
+        btn.textContent = `🎄 ${w.author}`;
+        btn.addEventListener("click", () => scrollToWish(idx));
+        wishesPillsEl.appendChild(btn);
+      });
+    }
+
+    function scrollToWish(idx) {
+      const rect = tourSection.getBoundingClientRect();
+      const tourTop = window.scrollY + rect.top;
+      const scrollable = tourSection.offsetHeight - window.innerHeight;
+      const ratio = idx / wishes.length;
+      window.scrollTo({
+        top: tourTop + scrollable * Math.min(0.98, ratio + 0.02),
+        behavior: "smooth"
+      });
+    }
+
+    function handleScroll() {
+      const rect = tourSection.getBoundingClientRect();
+      const scrollable = tourSection.offsetHeight - window.innerHeight;
+      const rawProgress = -rect.top / Math.max(1, scrollable);
+      const progress = Math.max(0, Math.min(1, rawProgress));
+
+      inTourZone = rect.top < window.innerHeight * 0.45 && rect.bottom > window.innerHeight * 0.35;
+      wishCardWrapper.classList.toggle("hidden", !inTourZone);
+
+      targetTreeRotation = -progress * Math.PI * 2;
+      angleDisplay.textContent = `${Math.round(progress * 360)}°`;
+
+      if (rect.top > 0) {
+        targetCamZ = 9.2; targetCamY = 2.65;
+      } else if (rawProgress <= 1) {
+        targetCamZ = 7.4; targetCamY = 2.45;
+      } else {
+        targetCamZ = 9.8; targetCamY = 2.9;
+      }
+
+      if (inTourZone && wishes.length > 0) {
+        const idx = Math.min(wishes.length - 1, Math.floor(progress * wishes.length));
+        if (idx !== activeWishIndex) updateWishUI(idx);
+      }
+    }
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    document.getElementById("prev-wish").addEventListener("click", () => {
+      scrollToWish((activeWishIndex - 1 + wishes.length) % wishes.length);
+    });
+    document.getElementById("next-wish").addEventListener("click", () => {
+      scrollToWish((activeWishIndex + 1) % wishes.length);
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    canvas.addEventListener("click", (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(noteMeshes);
+      if (hits.length > 0) scrollToWish(hits[0].object.userData.wishIndex);
+    });
+
+    /* ============================================================
+       7. AJOUTER UN VŒU (FIRESTORE OU LOCAL)
+       ============================================================ */
+    document.querySelectorAll("#theme-selector .theme-option").forEach((el) => {
+      el.addEventListener("click", () => {
+        document.querySelectorAll("#theme-selector .theme-option").forEach((o) => o.classList.remove("active"));
+        el.classList.add("active");
+        selectedPaperTheme = el.dataset.theme;
+      });
+    });
+
+    document.getElementById("wish-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const author = document.getElementById("friend-name").value.trim();
+      const message = document.getElementById("friend-wish").value.trim();
+      if (!author || !message) return;
+
+      const submitBtn = document.getElementById("submit-wish-btn");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "⏳ Accrochage sur le sapin...";
+
+      try {
+        if (db) {
+          await db.collection(FIRESTORE_COLLECTION).add({
+            author,
+            message,
+            theme: selectedPaperTheme,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          e.target.reset();
+          showToast(`🎄 Vœu de ${author} enregistré et partagé avec tous !`);
+          setTimeout(() => scrollToWish(wishes.length - 1), 450);
+        } else {
+          wishes.push({ author, message, theme: selectedPaperTheme });
+          saveLocalWishes(wishes);
+          rebuildTreeNotes();
+          renderWishesPills();
+          const newIndex = wishes.length - 1;
+          updateWishUI(newIndex);
+          e.target.reset();
+          showToast(`🎄 Vœu de ${author} accroché au sapin (aperçu local) !`);
+          setTimeout(() => scrollToWish(newIndex), 350);
+        }
+      } catch (err) {
+        console.error(err);
+        showToast("⚠️ Impossible d'écrire dans Firestore (vérifiez vos règles Firebase).");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "✨ Accrocher mon vœu au sapin";
+      }
+    });
+
+    /* ============================================================
+       8. INVITATIONS WHATSAPP & MESSENGER
+       ============================================================ */
+    const waCountrySelect = document.getElementById("wa-country");
+    const customCodeGroup = document.getElementById("custom-code-group");
+    waCountrySelect.addEventListener("change", () => {
+      customCodeGroup.style.display = waCountrySelect.value === "" ? "block" : "none";
+    });
+
+    function getInvitationMessage() {
+      const url = window.location.href.split("#")[0];
+      return {
+        url,
+        text: `🎄✨ Joyeux Noël ! Je t'invite à faire tourner mon sapin 3D pour lire nos vœux et accrocher le tien sur un petit bout de papier : ${url}`
+      };
+    }
+
+    document.getElementById("whatsapp-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      let code = waCountrySelect.value;
+      if (!code) code = document.getElementById("wa-custom-code").value.replace(/\D/g, "");
+      let phone = document.getElementById("wa-phone").value.replace(/\D/g, "").replace(/^0+/, "");
+
+      if (!code || phone.length < 6) {
+        showToast("⚠️ Vérifiez l'indicatif pays et le numéro WhatsApp.");
+        return;
+      }
+      const { text } = getInvitationMessage();
+      window.open(`https://wa.me/${code}${phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+    });
+
+    document.getElementById("messenger-btn").addEventListener("click", async () => {
+      const { url, text } = getInvitationMessage();
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+      if (isMobile) {
+        window.location.href = `fb-messenger://share/?link=${encodeURIComponent(url)}`;
+        setTimeout(() => {
+          if (navigator.share) {
+            navigator.share({ title: "Joyeux Noël — Le Sapin des Vœux", text, url }).catch(() => {});
+          }
+        }, 1200);
+      } else {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("📋 Message copié ! Choisissez votre ami(e) dans Messenger et collez (Ctrl+V).");
+        } catch (err) {
+          showToast("💬 Choisissez votre contact dans Messenger et partagez le lien !");
+        }
+        window.open("https://www.facebook.com/messages/", "_blank", "noopener,noreferrer");
+      }
+    });
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toast.classList.remove("show"), 4200);
+    }
+
+    /* ============================================================
+       9. BOUCLE D'ANIMATION 3D & DÉMARRAGE
+       ============================================================ */
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      const idleSwing = inTourZone ? 0 : Math.sin(t * 0.35) * 0.08;
+      currentTreeRotation += (targetTreeRotation + idleSwing - currentTreeRotation) * 0.08;
+      treeGroup.rotation.y = currentTreeRotation;
+
+      camera.position.z += (targetCamZ - camera.position.z) * 0.06;
+      camera.position.y += (targetCamY - camera.position.y) * 0.06;
+      const targetX = window.innerWidth > 820 && inTourZone ? 1.15 : 0;
+      camera.position.x += (targetX - camera.position.x) * 0.06;
+      camera.lookAt(targetX * 0.45, 2.35, 0);
+
+      starTopper.rotation.y = t * 0.8;
+      starGlowLight.intensity = 1.7 + Math.sin(t * 3.2) * 0.3;
+
+      for (let i = 0; i < fairyLights.length; i++) {
+        const b = fairyLights[i];
+        const s = b.userData.baseScale + Math.sin(t * 4.5 + b.userData.phase) * 0.25;
+        b.scale.setScalar(Math.max(0.45, s));
+      }
+
+      noteMeshes.forEach((mesh, idx) => {
+        const targetScale = idx === activeWishIndex && inTourZone ? 1.32 : 1.0;
+        mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+      });
+
+      const posArr = snowGeo.attributes.position.array;
+      for (let i = 0; i < snowCount; i++) {
+        posArr[i * 3 + 1] -= snowSpeeds[i];
+        posArr[i * 3] += Math.sin(t + i) * 0.0025;
+        if (posArr[i * 3 + 1] < -0.5) {
+          posArr[i * 3 + 1] = 12.5;
+          posArr[i * 3] = (Math.random() - 0.5) * 26;
+        }
+      }
+      snowGeo.attributes.position.needsUpdate = true;
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    rebuildTreeNotes();
+    renderWishesPills();
+    updateWishUI(0);
+    handleScroll();
+    initFirestore();
+    animate();
+  </script>
+</body>
+</html>

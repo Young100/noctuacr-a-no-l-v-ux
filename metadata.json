@@ -1,0 +1,6 @@
+{
+  "name": "Joyeux Noël — Le Sapin des Vœux",
+  "description": "Sapin de Noël 3D interactif synchronisé en temps réel pour lire les vœux accrochés aux branches, déposer votre message et inviter vos proches.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
