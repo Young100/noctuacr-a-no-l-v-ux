@@ -1,12 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Check,
-  Copy,
-  Image as ImageIcon,
-  MessageCircle,
-  Send,
-  Share2,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy, MessageCircle, Send, Share2 } from 'lucide-react';
 import { WISH_LIMITS } from '../types/wish';
 
 const SHARE_IMAGE_PATH = '/assets/noel-share-preview.jpg';
@@ -35,13 +28,11 @@ async function buildPersonalizedShareImage(sharerName: string): Promise<File | n
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    // Cover crop image cleanly
     const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
     const drawW = img.naturalWidth * scale;
     const drawH = img.naturalHeight * scale;
     ctx.drawImage(img, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH);
 
-    // Subtle dark gradient scrim at bottom for crisp legibility
     const scrim = ctx.createLinearGradient(0, height * 0.42, 0, height);
     scrim.addColorStop(0, 'rgba(7, 19, 30, 0)');
     scrim.addColorStop(0.55, 'rgba(7, 19, 30, 0.72)');
@@ -49,7 +40,6 @@ async function buildPersonalizedShareImage(sharerName: string): Promise<File | n
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, width, height);
 
-    // Accent bar in noctuacréa crimson -> teal
     const barGrad = ctx.createLinearGradient(80, 0, width - 80, 0);
     barGrad.addColorStop(0, '#b82c4b');
     barGrad.addColorStop(0.5, '#884e7d');
@@ -57,13 +47,11 @@ async function buildPersonalizedShareImage(sharerName: string): Promise<File | n
     ctx.fillStyle = barGrad;
     ctx.fillRect(0, height - 10, width, 10);
 
-    // Headline
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f8f3ec';
     ctx.font = 'bold 58px Georgia, serif';
     ctx.fillText('Joyeux Noël', width / 2, height - 138);
 
-    // Personalized invite subtitle
     ctx.fillStyle = '#bfe7f4';
     ctx.font = '500 28px sans-serif';
     const subtitle = sharerName
@@ -71,7 +59,6 @@ async function buildPersonalizedShareImage(sharerName: string): Promise<File | n
       : 'Tournez le sapin 3D, lisez les vœux et accrochez le vôtre';
     ctx.fillText(subtitle.slice(0, 76), width / 2, height - 86);
 
-    // Subtle studio signature
     ctx.fillStyle = 'rgba(246, 239, 231, 0.72)';
     ctx.font = '600 18px sans-serif';
     ctx.fillText('noctuacréa  ·  Le Sapin des Vœux 3D', width / 2, height - 40);
@@ -104,9 +91,27 @@ export function InviteFriendsCard({
   onNotify,
 }: InviteFriendsCardProps) {
   const [copiedLink, setCopiedLink] = useState(false);
-  const [isSharingImage, setIsSharingImage] = useState(false);
+  const cachedImageRef = useRef<File | null>(null);
 
   const cleanName = sharerName.trim().slice(0, WISH_LIMITS.AUTHOR_MAX);
+
+  // Pre-build the personalized share card in the background so mobile taps
+  // keep the user-gesture token for automatic image attachment.
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      buildPersonalizedShareImage(cleanName).then((file) => {
+        if (active && file) {
+          cachedImageRef.current = file;
+        }
+      });
+    }, 180);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [cleanName]);
 
   const shareUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -136,6 +141,32 @@ export function InviteFriendsCard({
     }
   };
 
+  const tryNativeShareWithImage = (): boolean => {
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const nav = navigator as Navigator & {
+      canShare?: (data?: ShareData) => boolean;
+    };
+    const file = cachedImageRef.current;
+
+    if (
+      isMobile &&
+      file &&
+      typeof nav.share === 'function' &&
+      typeof nav.canShare === 'function' &&
+      nav.canShare({ files: [file] })
+    ) {
+      nav
+        .share({
+          files: [file],
+          title: inviteTitle,
+          text: inviteText,
+        })
+        .catch(() => {});
+      return true;
+    }
+    return false;
+  };
+
   const handleCopyInvite = async () => {
     const copied = await copyTextSilently(inviteText);
     if (copied) {
@@ -147,16 +178,28 @@ export function InviteFriendsCard({
     }
   };
 
-  const handleWhatsAppClick = async () => {
-    await copyTextSilently(inviteText);
-    onNotify('Ouverture de WhatsApp : choisissez vos contacts pour envoyer le vœu.');
+  const handleWhatsAppClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    // On mobile with file-share support, send image + personalized message + link together
+    if (tryNativeShareWithImage()) {
+      e.preventDefault();
+      return;
+    }
+    void copyTextSilently(inviteText);
+    onNotify(
+      'Ouverture de WhatsApp : choisissez vos contacts (aperçu image intégré au lien).',
+    );
   };
 
-  const handleMessengerClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleMessengerClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (tryNativeShareWithImage()) {
+      e.preventDefault();
+      return;
+    }
+
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (isMobile) {
       e.preventDefault();
-      await copyTextSilently(inviteText);
+      void copyTextSilently(inviteText);
       window.location.href = `fb-messenger://share/?link=${encodeURIComponent(shareUrl)}`;
       window.setTimeout(() => {
         if (navigator.share) {
@@ -172,70 +215,15 @@ export function InviteFriendsCard({
       return;
     }
 
-    const copied = await copyTextSilently(inviteText);
-    if (copied) {
-      onNotify('Message copié ! Choisissez votre ami(e) dans Messenger et collez-le.');
-    } else {
-      onNotify('Choisissez votre contact dans Messenger et partagez le lien.');
-    }
-  };
-
-  const handleShareWithImage = async () => {
-    setIsSharingImage(true);
-    try {
-      const imageFile = await buildPersonalizedShareImage(cleanName);
-      const nav = navigator as Navigator & {
-        canShare?: (data?: ShareData) => boolean;
-      };
-
-      if (
-        imageFile &&
-        typeof nav.share === 'function' &&
-        typeof nav.canShare === 'function' &&
-        nav.canShare({ files: [imageFile] })
-      ) {
-        await nav.share({
-          files: [imageFile],
-          title: inviteTitle,
-          text: inviteText,
-        });
-        return;
-      }
-
-      if (typeof nav.share === 'function') {
-        await nav.share({
-          title: inviteTitle,
-          text: inviteText,
-          url: shareUrl,
-        });
-        return;
-      }
-
-      // Desktop fallback: download personalized card image + copy invite message
-      await copyTextSilently(inviteText);
-      if (imageFile) {
-        const objectUrl = URL.createObjectURL(imageFile);
-        const link = document.createElement('a');
-        link.href = objectUrl;
-        link.download = 'joyeux-noel-sapin-voeux.jpg';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    void copyTextSilently(inviteText).then((copied) => {
+      if (copied) {
         onNotify(
-          "Carte personnalisée téléchargée et message copié ! Joignez l'image sur WhatsApp ou Messenger.",
+          'Message copié ! Choisissez votre ami(e) dans Messenger et collez-le (aperçu image inclus).',
         );
       } else {
-        onNotify("Invitation copiée dans le presse-papiers.");
+        onNotify('Choisissez votre contact dans Messenger et partagez le lien.');
       }
-    } catch (error) {
-      const errName = error instanceof Error ? error.name : '';
-      if (errName !== 'AbortError') {
-        onNotify("Partage direct indisponible sur cet appareil. Utilisez WhatsApp ou Copier.");
-      }
-    } finally {
-      setIsSharingImage(false);
-    }
+    });
   };
 
   return (
@@ -245,7 +233,7 @@ export function InviteFriendsCard({
         <h3 className="text-xl font-semibold text-[#f6efe7]">Inviter vos proches</h3>
       </div>
       <p className="text-sm text-[#f6efe7]/75 leading-relaxed mb-4">
-        Partagez votre lien personnalisé sur WhatsApp ou Messenger pour inviter vos ami(e)s à lire votre vœu et accrocher le leur.
+        Partagez votre lien personnalisé sur WhatsApp ou Messenger : la carte illustrée accompagne automatiquement votre invitation.
       </p>
 
       {/* Personalized sharer name */}
@@ -272,12 +260,12 @@ export function InviteFriendsCard({
         />
       </div>
 
-      {/* Live visual preview of the shared card */}
+      {/* Live visual preview of the shared link card */}
       <div className="rounded-xl overflow-hidden border border-[#1d8db1]/28 bg-[#071522] mb-5">
         <div className="relative aspect-[16/9] w-full overflow-hidden">
           <img
             src={SHARE_IMAGE_PATH}
-            alt="Aperçu de la carte de vœux partagée"
+            alt="Aperçu automatique de la carte de vœux partagée"
             className="w-full h-full object-cover"
           />
           <div
@@ -299,12 +287,12 @@ export function InviteFriendsCard({
           <p className="text-[11px] text-[#f6efe7]/65 line-clamp-2 leading-relaxed">
             {cleanName
               ? `${cleanName} vient d'accrocher son vœu sur notre sapin 3D ! Cliquez pour le lire et déposer le vôtre.`
-              : "Faites tourner le sapin 3D pour lire les vœux accrochés et déposer le tien."}
+              : 'Faites tourner le sapin 3D pour lire les vœux accrochés et déposer le tien.'}
           </p>
         </div>
       </div>
 
-      {/* Contact-picker share buttons (same effortless flow for WhatsApp & Messenger) */}
+      {/* Share buttons with automatic image inclusion */}
       <div className="space-y-2.5 mt-auto">
         <a
           href={whatsappUrl}
@@ -314,7 +302,7 @@ export function InviteFriendsCard({
           className="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-[#1d8db1] to-[#146c8a] text-white text-sm font-semibold shadow-[0_8px_24px_rgba(29,141,177,0.3)] hover:brightness-110 transition inline-flex items-center justify-center gap-2"
         >
           <MessageCircle className="w-4 h-4 shrink-0" />
-          <span>Choisir un contact sur WhatsApp</span>
+          <span>Partager sur WhatsApp</span>
         </a>
 
         <a
@@ -325,41 +313,29 @@ export function InviteFriendsCard({
           className="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-[#b82c4b] via-[#775280] to-[#1d8db1] text-white text-sm font-semibold shadow-[0_8px_24px_rgba(184,44,75,0.26)] hover:brightness-110 transition inline-flex items-center justify-center gap-2"
         >
           <Send className="w-4 h-4 shrink-0" />
-          <span>Choisir un contact sur Messenger</span>
+          <span>Partager sur Messenger</span>
         </a>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-          <button
-            type="button"
-            disabled={isSharingImage}
-            onClick={handleShareWithImage}
-            className="py-2.5 px-3.5 rounded-xl border border-[#d94667]/45 bg-[#b82c4b]/14 text-[#ffdbe3] text-xs sm:text-sm font-medium hover:bg-[#b82c4b]/25 transition cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-60"
-          >
-            <ImageIcon className="w-4 h-4 shrink-0" />
-            <span>{isSharingImage ? 'Préparation...' : "Partager avec l'image"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyInvite}
-            className="py-2.5 px-3.5 rounded-xl border border-[#2ca8cf]/40 bg-transparent text-[#7ad1ec] text-xs sm:text-sm font-medium hover:bg-[#1d8db1]/15 transition cursor-pointer inline-flex items-center justify-center gap-2"
-          >
-            {copiedLink ? (
-              <>
-                <Check className="w-4 h-4 shrink-0" />
-                <span>Lien copié</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-4 h-4 shrink-0" />
-                <span>Copier l'invitation</span>
-              </>
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleCopyInvite}
+          className="w-full py-2.5 px-4 rounded-xl border border-[#2ca8cf]/40 bg-transparent text-[#7ad1ec] text-sm font-medium hover:bg-[#1d8db1]/15 transition cursor-pointer inline-flex items-center justify-center gap-2"
+        >
+          {copiedLink ? (
+            <>
+              <Check className="w-4 h-4 shrink-0" />
+              <span>Invitation copiée</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-4 h-4 shrink-0" />
+              <span>Copier le lien d'invitation</span>
+            </>
+          )}
+        </button>
 
         <p className="text-[11px] text-[#f6efe7]/52 text-center leading-relaxed pt-1">
-          Sur mobile, « Partager avec l'image » joint votre carte personnalisée. Sur ordinateur, elle est téléchargée avec le message copié.
+          L'image du sapin s'affiche automatiquement avec le lien partagé sur WhatsApp et Messenger.
         </p>
       </div>
     </div>
