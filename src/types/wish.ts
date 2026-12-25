@@ -76,18 +76,3 @@ export const DEFAULT_WISHES: WishNote[] = [
     isDefault: true,
   },
 ];
-
-export const COUNTRY_CODES = [
-  { code: '226', label: 'BF (+226)' },
-  { code: '225', label: 'CI (+225)' },
-  { code: '221', label: 'SN (+221)' },
-  { code: '223', label: 'ML (+223)' },
-  { code: '228', label: 'TG (+228)' },
-  { code: '229', label: 'BJ (+229)' },
-  { code: '227', label: 'NE (+227)' },
-  { code: '33', label: 'FR (+33)' },
-  { code: '32', label: 'BE (+32)' },
-  { code: '41', label: 'CH (+41)' },
-  { code: '1', label: 'CA / US (+1)' },
-  { code: '', label: 'Autre indicatif...' },
-];

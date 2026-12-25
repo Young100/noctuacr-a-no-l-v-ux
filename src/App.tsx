@@ -43,6 +43,30 @@ function normalizeTheme(value: unknown): PaperTheme {
   return 'cream';
 }
 
+const SHARER_STORAGE_KEY = 'noctuacrea_last_author_v1';
+
+function readInvitedByFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('de') ?? '';
+    return raw.trim().slice(0, WISH_LIMITS.AUTHOR_MAX);
+  } catch {
+    return '';
+  }
+}
+
+function loadStoredSharerName(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.localStorage.getItem(SHARER_STORAGE_KEY) ?? '')
+      .trim()
+      .slice(0, WISH_LIMITS.AUTHOR_MAX);
+  } catch {
+    return '';
+  }
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneCtrlRef = useRef<ChristmasSceneController | null>(null);
@@ -56,6 +80,29 @@ export default function App() {
   const [syncState, setSyncState] = useState<SyncState>('connecting');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [invitedBy] = useState<string>(() => readInvitedByFromUrl());
+  const [sharerName, setSharerName] = useState<string>(() => loadStoredSharerName());
+
+  const handleSharerNameChange = useCallback((nextName: string) => {
+    const trimmed = nextName.slice(0, WISH_LIMITS.AUTHOR_MAX);
+    setSharerName(trimmed);
+    try {
+      const clean = trimmed.trim();
+      if (clean) {
+        window.localStorage.setItem(SHARER_STORAGE_KEY, clean);
+      } else {
+        window.localStorage.removeItem(SHARER_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (invitedBy) {
+      document.title = `Joyeux Noël — Vœu de ${invitedBy} | noctuacréa`;
+    }
+  }, [invitedBy]);
 
   const wishesRef = useRef(wishes);
   wishesRef.current = wishes;
@@ -266,7 +313,10 @@ export default function App() {
         theme: payload.theme,
         createdAt: serverTimestamp(),
       });
-      showToast(`Vœu de ${author} accroché au sapin et partagé avec tous !`);
+      handleSharerNameChange(author);
+      showToast(
+        `Vœu de ${author} accroché au sapin ! Votre lien d'invitation est maintenant personnalisé.`,
+      );
       window.setTimeout(() => {
         scrollToWish(wishesRef.current.length - 1);
       }, 450);
@@ -342,12 +392,6 @@ export default function App() {
             Le Sapin
           </a>
           <a
-            href="#voeux"
-            className="hover:text-[#4fc0e0] transition-colors whitespace-nowrap shrink-0"
-          >
-            Les Vœux
-          </a>
-          <a
             href="#participer"
             className="hover:text-[#4fc0e0] transition-colors whitespace-nowrap shrink-0"
           >
@@ -372,7 +416,9 @@ export default function App() {
           <div className="max-w-2xl flex flex-col items-center">
             <HolidayTitle />
             <p className="-mt-2 text-[clamp(0.88rem,1.45vw,1.02rem)] font-light text-[#f6efe7]/88 max-w-md mx-auto leading-relaxed drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
-              Faites tourner le sapin pour lire les vœux accrochés aux branches, et déposez le vôtre pour vos ami(e)s.
+              {invitedBy
+                ? `${invitedBy} vous invite à découvrir son vœu accroché au sapin et à déposer le vôtre.`
+                : 'Faites tourner le sapin pour lire les vœux accrochés aux branches, et déposez le vôtre pour vos ami(e)s.'}
             </p>
           </div>
 
@@ -458,39 +504,11 @@ export default function App() {
                 isSubmitting={isSubmitting}
                 onSubmit={handleAddWish}
               />
-              <InviteFriendsCard onNotify={showToast} />
-            </div>
-
-            {/* Wishes Strip / Directory */}
-            <div id="voeux" className="mt-16 pt-12 border-t border-white/10 scroll-mt-20">
-              <div className="text-center mb-6">
-                <h3 className="text-lg font-semibold text-[#f6efe7]">
-                  Les vœux accrochés au sapin
-                </h3>
-                <p className="text-xs text-[#f6efe7]/65 mt-1">
-                  Cliquez sur un prénom pour faire tourner le sapin jusqu'à son message.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap justify-center gap-2.5">
-                {wishes.map((w, idx) => {
-                  const isActive = idx === activeWishIndex;
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => scrollToWish(idx)}
-                      className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer border whitespace-nowrap ${
-                        isActive
-                          ? 'bg-[#b82c4b]/24 border-[#d94667] text-[#ffdbe3]'
-                          : 'bg-[#0c2135]/90 border-[#1d8db1]/28 text-[#f6efe7]/88 hover:border-[#38b6dc] hover:text-[#7ad1ec]'
-                      }`}
-                    >
-                      {w.author}
-                    </button>
-                  );
-                })}
-              </div>
+              <InviteFriendsCard
+                sharerName={sharerName}
+                onSharerNameChange={handleSharerNameChange}
+                onNotify={showToast}
+              />
             </div>
 
             {/* Clean, professional studio footer without field labels */}
